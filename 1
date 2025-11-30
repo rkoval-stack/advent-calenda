@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Адвент-календар "Креативна Доброчесність"</title>
+    <!-- Підключення Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Підключення шрифта Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --color-red: #DC2626; /* Червоний (Tailwind red-600) */
+            --color-blue: #1D4ED8; /* Синій (Tailwind blue-700) */
+            --color-yellow: #FACC15; /* Жовтий (Tailwind yellow-400) */
+            --color-green-light: #A7F3D0; /* Світло-зелений (Tailwind emerald-200) */
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #F8FAFC; /* Світло-сірий */
+            color: #1F2937;
+        }
+        .calendar-door {
+            position: relative;
+            aspect-ratio: 1 / 1;
+            transform-style: preserve-3d;
+            transition: transform 0.6s ease-out;
+            cursor: pointer;
+            box-shadow: 0 6px 12px rgba(0, 0, 0, 0.2);
+        }
+        .door-front, .door-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            border-radius: 0.75rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0.5rem;
+            text-align: center;
+            user-select: none;
+            overflow: hidden; 
+        }
+        .door-front {
+            background-color: var(--color-blue);
+            border: 4px solid var(--color-yellow);
+            color: white;
+            z-index: 2;
+        }
+        .door-back {
+            background-color: var(--color-red);
+            border: 4px solid var(--color-yellow);
+            color: white;
+            transform: rotateY(180deg);
+            z-index: 1;
+            padding: 1rem;
+            font-size: 0.875rem; /* text-sm */
+            overflow: hidden; 
+        }
+        .door-opened .door-front {
+            transform: rotateY(-180deg);
+        }
+        .door-opened .door-back {
+            transform: rotateY(0deg);
+        }
+        .door-locked .door-front {
+            background-color: #6B7280; /* Сірий (Gray-500) для заблокованих */
+            cursor: not-allowed;
+            animation: pulse-locked 1.5s infinite;
+        }
+        @keyframes pulse-locked {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(107, 114, 128, 0.7); }
+            50% { box-shadow: 0 0 0 5px rgba(107, 114, 128, 0); }
+        }
+        .door-ready .door-front {
+            background-color: var(--color-blue);
+            cursor: pointer;
+            animation: pulse-ready 1.5s infinite;
+        }
+        @keyframes pulse-ready {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.7); }
+            50% { box-shadow: 0 0 0 8px rgba(250, 204, 21, 0); }
+        }
+        .loader {
+            border-top-color: var(--color-red);
+            border-left-color: var(--color-yellow);
+            animation: spin 1s ease-in-out infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Стиль для модального вікна */
+        #message-modal .modal-inner {
+            max-width: 90%;
+            max-height: 90vh;
+            overflow-y: auto;
+            text-align: left;
+        }
+        #modal-content a {
+            color: var(--color-yellow);
+            text-decoration: underline;
+            font-weight: 700;
+            padding: 0.25rem 0.5rem;
+            background-color: #881C1C; /* Темно-червоний фон для контрасту на червоній двері */
+            border-radius: 0.375rem;
+            transition: background-color 0.2s;
+        }
+        #modal-content a:hover {
+            background-color: #551111;
+        }
+        #modal-content strong {
+            color: var(--color-yellow); /* Виділяємо заголовки секцій жовтим */
+        }
+    </style>
+</head>
+<body class="min-h-screen p-4 sm:p-8 bg-slate-50">
+
+    <div id="loading-container" class="fixed inset-0 flex items-center justify-center bg-white bg-opacity-75 z-50">
+        <div class="loader ease-linear rounded-full border-8 border-t-8 border-gray-200 h-12 w-12"></div>
+        <p class="ml-4 text-lg font-semibold text-gray-700">Завантаження календаря...</p>
+    </div>
+
+    <main id="app-container" class="max-w-5xl mx-auto hidden">
+        <header class="text-center mb-8">
+            <h1 class="text-4xl sm:text-5xl font-extrabold text-white bg-red-700 p-4 rounded-xl shadow-lg border-4 border-yellow-400 transform rotate-1">
+                ⭐ Адвент-календар: Креативна Доброчесність
+            </h1>
+            <p class="mt-4 text-md text-gray-700">
+                25 днів чесності, відповідальності та поваги до себе й до інших!
+            </p>
+            <p id="user-info" class="mt-2 text-xs text-gray-500">
+                <!-- ID користувача для збереження прогресу -->
+            </p>
+        </header>
+
+        <div id="calendar-grid" class="grid grid-cols-5 gap-3 sm:gap-4 md:grid-cols-5 lg:gap-6 bg-green-light p-6 rounded-2xl shadow-2xl border-2 border-blue-700">
+            <!-- Двері будуть згенеровані тут за допомогою JavaScript -->
+        </div>
+
+        <!-- Модальне вікно для повідомлень -->
+        <div id="message-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center p-4 z-40">
+            <div class="bg-white p-6 sm:p-8 rounded-xl w-full shadow-2xl border-4 border-red-700 text-center modal-inner">
+                <h3 id="modal-title" class="text-2xl font-bold mb-3 text-red-700"></h3>
+                <div id="modal-content" class="text-gray-700 mb-6 text-base leading-relaxed"></div>
+                <button onclick="document.getElementById('message-modal').classList.add('hidden');"
+                        class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-6 rounded-lg transition duration-300 shadow-md transform hover:scale-105">
+                    Прийнято!
+                </button>
+            </div>
+        </div>
+
+        <!-- Окно ошибок -->
+        <div id="error-box" class="fixed top-4 right-4 bg-red-500 text-white p-3 rounded-lg shadow-xl hidden">
+            <p id="error-message"></p>
+        </div>
+
+    </main>
+
+    <script type="module">
+        // Імпорти для роботи з Firebase (збереження прогресу)
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // =====================================================================
+        // 1. НАЛАШТУВАННЯ ТА СТАН
+        // =====================================================================
+        setLogLevel('Debug'); // Вмикаємо логування для відладки
+
+        let db;
+        let auth;
+        let userId = null;
+        let openedDoors = {}; 
+
+        // Глобальні змінні з середовища Canvas 
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        const CALENDAR_COLLECTION = 'advent_calendar_creative_integrity';
+        const CALENDAR_DOC_ID = 'state';
+
+        // 🚨 ВАЖЛИВО: Режим строгої перевірки дати. Тільки сьогоднішній день або минулі.
+        const FORCED_OPEN = false; 
+
+        // Шлях до документу в Firestore
+        const getCalendarDocRef = (uid) => {
+            const userDocPath = `/artifacts/${appId}/users/${uid}/${CALENDAR_COLLECTION}/${CALENDAR_DOC_ID}`;
+            return doc(db, userDocPath);
+        };
+
+        // =====================================================================
+        // 2. ВМІСТ КАЛЕНДАРЯ (ФІНАЛЬНИЙ ВМІСТ)
+        // =====================================================================
+
+        const messages = {
+            1: `### **День 1: Щира Подяка**
+**ЧЕЛЕНДЖ:** Приготуй щирий комплімент або подяку для людини, яка тебе надихає.
+**РЕЗУЛЬТАТ / ДІЯ:** Запиши коротке відео (до 20 сек) і відправ його адресату.
+**💡 ФАКТ / ПОВЧАННЯ:** Люди краще запам’ятовують щирі слова, ніж подарунок.
+**🎁 ЗИМОВА ГРА:** <a href="https://wordwall.net/play/65512/069/117" target="_blank">Перейти до гри</a>`,
+            2: `### **День 2: Чесний Художник**
+**ЧЕЛЕНДЖ:** Намалюй комікс "Як виглядає чесність у повсякденному житті" (3–4 кадри).
+**РЕЗУЛЬТАТ / ДІЯ:** Зроби фото роботи на перевірку.
+**💡 ФАКТ / ПОВЧАННЯ:** У школах Фінляндії діти вчаться чесності через комікси та історії.
+**🎁 ЗИМОВА ГРА:** <a href="https://www.digipuzzle.net/digipuzzle/winter/puzzles/jigsaw_lake.htm?language=english&linkback=../../../education/winter/index.htm" target="_blank">Перейти до гри</a>`,
+            3: `### **День 3: Секретний Помічник**
+**ЧЕЛЕНДЖ:** Зроби анонімно одну корисну справу (прибери, допоможи, поясни комусь).
+**РЕЗУЛЬТАТ / ДІЯ:** Зроби фото результату — без облич людей (наприклад, фото чистої зони).
+**💡 ФАКТ / ПОВЧАННЯ:** У Японії діти прибирають у школі самі — це частина доброчесності, яка навчає відповідальності.
+**🎁 ЗИМОВА ГРА:** <a href="https://www.digipuzzle.net/minigames/decorate/santa/santa.htm?language=english&linkback=../../../education/christmas/index.htm" target="_blank">Перейти до гри</a>`,
+            4: `### **День 4: Руйнівник Пліток**
+**ЧЕЛЕНДЖ:** Проаналізуй вплив пліток. Напиши на листочку 3 причини, чому плітки шкодять людям.
+**РЕЗУЛЬТАТ / ДІЯ:** Зроби фото свого списку з 3-х причин.
+**💡 ФАКТ / ПОВЧАННЯ:** Плітки знижують самооцінку навіть у того, хто їх розповідає, і руйнують довіру в колективі.
+**🎁 ЗИМОВА ГРА:** <a href="https://wordwall.net/play/39474/448/590" target="_blank">Перейти до гри</a>`,
+            5: `### **День 5: Самоповага й Турбота**
+**ЧЕЛЕНДЖ:** Присвяти час турботі про себе, як акт самоповаги.
+**РЕЗУЛЬТАТ / ДІЯ:** Зроби фото/колаж того, як ти сьогодні дбаєш про себе: вода, спорт, порядок, сон.
+**💡 ФАКТ / ПОВЧАННЯ:** Доброчесність починається з поваги до себе, адже не можна бути чесним з іншими, ігноруючи свої потреби.
+**🎁 ЗИМОВА ГРА:** <a href="https://view.genially.com/6914c7e1a1ebe14787261968/interactive-content-ci-peredbachennya-dlya-tebe" target="_blank">Перейти до гри</a>`,
+            6: `### **День 6: Фінансова Чесність**
+**ЧЕЛЕНДЖ:** Проведи аудит фінансів. Створи таблицю “Скільки я отримав(ла) — скільки витратив(ла)”.
+**РЕЗУЛЬТАТ / ДІЯ:** Зроби фото таблиці фінансового обліку.
+**💡 ФАКТ / ПОВЧАННЯ:** Ведення фінансового щоденника підвищує відповідальність на 40%, що є частиною фінансової доброчесності.
+**🎁 ЗИМОВА ГРА:** <a href="https://santatracker.google.com/intl/uk/matching.html" target="_blank">Перейти до гри</a>`,
+            7: `### **День 7: Внутрішній Контроль**
+**ЧЕЛЕНДЖ:** Тренуй самоконтроль. Протягом дня записуй у блокнот будь-яке слово чи фразу, яку хотілося сказати образливо, але ти стримався.
+**РЕЗУЛЬТАТ / ДІЯ:** Зроби фото сторінки блокнота (текст можна замазати, залишивши лише позначки).
+**💡 ФАКТ / ПОВЧАННЯ:** Контроль емоцій — перша ознака внутрішньої чесності та зрілості.
+**🎁 ЗИМОВА ГРА:** <a href="https://wordwall.net/play/82720/035/271" target="_blank">Перейти до гри</a>`,
+            8: `### **День 8: Мем про Чесність**
+**ЧЕЛЕНДЖ:** Використовуй гумор для просування доброчесності. Створи веселий мем про чесність у школі.
+**РЕЗУЛЬТАТ / ДІЯ:** Надішли картинку-мем.
+**💡 ФАКТ / ПОВЧАННЯ:** Гумор допомагає краще запам’ятовувати правила та пом'якшує серйозні теми, роблячи їх ближчими.
+**🎁 ЗИМОВА ГРА:** <a href="https://wordwall.net/play/65160/951/619" target="_blank">Перейти до гри</a>`,
+            9: `### **День 9: Подяка Наставнику**
+**ЧЕЛЕНДЖ:** Подякуй наставнику. Придумай, за що саме ти вдячний(-на) сьогодні.
+**РЕЗУЛЬТАТ / ДІЯ:** Запиши 10-секундне відео-подяку будь-якому вчителю або наставнику і, за можливості, надішли йому.
+**💡 ФАКТ / ПОВЧАННЯ:** Подяка стимулює мозок виділяти дофамін — гормон радості — як у того, хто дякує, так і у того, кому дякують.
+**🎁 ЗИМОВА ГРА:** <a href="https://www.digipuzzle.net/minigames/mozaics/mozaics_copy_winter.htm?language=english&linkback=../../education/winter/index.htm" target="_blank">Перейти до гри</a>`,
+            10: `### **День 10: Лист Довіри**
+**ЧЕЛЕНДЖ:** Напиши відкритий лист: “За що я ціную свого друга”, фокусуючись на чесності та довірі.
+**РЕЗУЛЬТАТ / ДІЯ:** Зроби фото листа/малюнка (текст або малюнок з текстом).
+**💡 ФАКТ / ПОВЧАННЯ:** Справжня дружба неможлива без довіри, яка є основою доброчесності у стосунках.
+**🎁 ЗИМОВА ГРА:** <a href="https://wordwall.net/play/39696/783/263" target="_blank">Перейти до гри</a>`,
+            11: `### **День 11: Супергерой Доброчесності**
+**ЧЕЛЕНДЖ:** Створи свого супергероя доброчесності. Дай йому ім’я, опиши силу (наприклад, "Рентген нечесності") та девіз.
+**РЕЗУЛЬТАТ / ДІЯ:** Зроби фото малюнка та опису героя.
+**💡 ФАКТ / ПОВЧАННЯ:** У США є щорічний конкурс “Integrity Hero” серед школярів, що підкреслює важливість етики.
+**🎁 ЗИМОВА ГРА:** <a href="https://santatracker.google.com/intl/uk/santaselfie.html" target="_blank">Перейти до гри</a>`,
+            12: `### **День 12: Цифрова Етика**
+**ЧЕЛЕНДЖ:** Сформулюй свої правила цифрової етики. Напиши 5 чесних речей, які я роблю онлайн.
+**РЕЗУЛЬТАТ / ДІЯ:** Зроби фото списку або скріншот нотатки із 5 правил.
+**💡 ФАКТ / ПОВЧАННЯ:** 80% кібербулінгу починається з анонімних образ. Твоя чесність в Інтернеті може змінити ситуацію.
+**🎁 ЗИМОВА ГРА:** <a href="https://view.genially.com/656c5740d0d3fd001442f834/presentation-universe-vibrant-presentation" target="_blank">Перейти до гри</a>`,
+            13: `### **День 13: Моя Доброчесність**
+**ЧЕЛЕНДЖ:** Сформулюй свої особисті цінності.
+**РЕЗУЛЬТАТ / ДІЯ:** Зніми коротке відео (до 20 сек): “Що для мене означає доброчесність”.
+**💡 ФАКТ / ПОВЧАННЯ:** Люди довіряють тому, хто говорить чесно про свої цінності, що створює міцні зв'язки та міжособистісну повагу.
+**🎁 ЗИМОВА ГРА:** <a href="https://www.digipuzzle.net/christmas/various/puzzles/tictactoe.htm?language=english&linkback=../../../education/christmas/index.htm" target="_blank">Перейти до гри</a>`,
+            14: `### **День 14: Авторське Право**
+**ЧЕЛЕНДЖ:** Обери будь-яку картинку з Інтернету та знайди її справжнього автора/джерело.
+**РЕЗУЛЬТАТ / ДІЯ:** Зроби скріншот картинки разом із посиланням на автора.
+**💡 ФАКТ / ПОВЧАННЯ:** Плагіат — це як чужа фотографія під своїм ім’ям. У більшості країн це протизаконно, і в креативному світі це називається крадіжкою ідей.
+**🎁 ЗИМОВА ГРА:** <a href="https://santatracker.google.com/intl/uk/gumball.html" target="_blank">Перейти до гри</a>`,
+            15: `### **День 15: Чесний Самоаналіз**
+**ЧЕЛЕНДЖ:** Оціни свою роботу над останнім шкільним проєктом (навіть якщо ти вже отримав оцінку) за критеріями: 1) Власноруч зроблено (%), 2) Вкладений час (годин), 3) Помилки, які ти визнав.
+**РЕЗУЛЬТАТ / ДІЯ:** Фото або скріншот короткого письмового самоаналізу.
+**💡 ФАКТ / ПОВЧАННЯ:** Саморефлексія — це найвищий прояв чесності. Університети світового рівня вимагають від студентів чесного самозвіту.
+**🎁 ЗИМОВА ГРА:** <a href="https://online.childdevelop.com.ua/test/11939/eyJjaWQiOjQwMDM1NSwidWlkIjo0MDYwODgsImNudCI6MSwibmFtZSI6IiJ9/" target="_blank">Перейти до гри</a>`,
+            16: `### **День 16: Прозорість Обіцянок**
+**ЧЕЛЕНДЖ:** Запиши 3 обіцянки, які ти дав комусь (другу, батькам, собі) минулого тижня. Перевір, чи виконав ти їх.
+**РЕЗУЛЬТАТ / ДІЯ:** Фото списку обіцянок та їхній статус (Виконано/Не виконано).
+**💡 ФАКТ / ПОВЧАННЯ:** Виконання обіцянок — це фундамент довіри. Навіть маленька невиконана обіцянка підриває репутацію.
+**🎁 ЗИМОВА ГРА:** <a href="https://www.digipuzzle.net/minigames/crystalball/crystalball_winter.htm?language=english&linkback=../../education/winter/index.htm" target="_blank">Перейти до гри</a>`,
+            17: `### **День 17: Проєкт «Я Винен»**
+**ЧЕЛЕНДЖ:** Якщо ти зіпсував або зламав річ (навіть випадково), придумай план, як ти це компенсуєш або відремонтуєш.
+**РЕЗУЛЬТАТ / ДІЯ:** Надішли фото свого письмового плану компенсації (2-3 кроки).
+**💡 ФАКТ / ПОВЧАННЯ:** Прийняття відповідальності за шкоду є важливішим, ніж сама шкода. Це показує зрілість і готовність до діалогу.
+**🎁 ЗИМОВА ГРА:** <a href="https://online.childdevelop.com.ua/test/12950/eyJjaWQiOjQwMDM1NSwidWlkIjo0MDYwODgsImNudCI6MSwibmFtZSI6IiJ9/" target="_blank">Перейти до гри</a>`,
+            18: `### **День 18: Назва Моєї Проблеми**
+**ЧЕЛЕНДЖ:** Чесно назви одну свою проблему, з якою ти хочеш попрацювати (наприклад, відкладання справ, занадто багато часу в телефоні).
+**РЕЗУЛЬТАТ / ДІЯ:** Зроби фото паперу з написаною «Назвою проблеми» (для себе).
+**💡 ФАКТ / ПОВЧАННЯ:** Визнання проблеми — це 50% успіху в її вирішенні. Без чесності перед собою змінити нічого неможливо.
+**🎁 ЗИМОВА ГРА:** <a href="https://www.digipuzzle.net/minigames/decorate/snowman/snowman.htm?language=english&linkback=../../../education/winter/index.htm" target="_blank">Перейти до гри</a>`,
+            19: `### **День 19: Тренування Відмови**
+**ЧЕЛЕНДЖ:** Напиши 3 ввічливі, але тверді способи відмовити, коли тебе просять зробити щось нечесне (наприклад, списати, збрехати).
+**РЕЗУЛЬТАТ / ДІЯ:** Запиши аудіо або 15-секундне відео, де ти промовляєш ці 3 варіанти відмови.
+**💡 ФАКТ / ПОВЧАННЯ:** Вміння сказати «Ні» нечесним діям — це активний захист своєї гідності та репутації.
+**🎁 ЗИМОВА ГРА:** <a href="https://wordwall.net/play/27580/310/568" target="_blank">Перейти до гри</a>`,
+            20: `### **День 20: Джерело Натхнення**
+**ЧЕЛЕНДЖ:** Знайди в Інтернеті креативну роботу (малюнок, пісня, текст), яка тебе дуже надихнула.
+**РЕЗУЛЬТАТ / ДІЯ:** Скріншот роботи із чітким зазначенням джерела (посилання) та імені автора.
+**💡 ФАКТ / ПОВЧАННЯ:** Повага до авторського права і визнання чужих заслуг — це основа креативної доброчесності.
+**🎁 ЗИМОВА ГРА:** <a href="https://view.genially.com/67379b623ae88461b5623bb1/presentation-zimovij-popit" target="_blank">Перейти до гри</a>`,
+            21: `### **День 21: Правдивий Щоденник**
+**ЧЕЛЕНДЖ:** Напиши 3 речі, які ти зробив сьогодні добре, і 1 річ, яку можна було б зробити краще (бути чесним із результатами дня).
+**РЕЗУЛЬТАТ / ДІЯ:** Фото сторінки щоденника (короткий запис у форматі 3+1).
+**💡 ФАКТ / ПОВЧАННЯ:** Чесність у самооцінці дозволяє нам постійно вдосконалюватися. Цей принцип називається «кайзен» (постійне поліпшення).
+**🎁 ЗИМОВА ГРА:** <a href="https://santatracker.google.com/intl/uk/elfmaker.html?elf=MCwwLDAsMCwwLDAsMCx8LHNraW4xLGJydW5ldHRlLGdyZWVuLHdoaXRlLHJlZCxncmVlbixicm93bg%3D%3D" target="_blank">Перейти до гри</a>`,
+            22: `### **День 22: Лідерство за Прикладом**
+**ЧЕЛЕНДЖ:** Обери одну позитивну звичку (наприклад, ранній підйом, читання, спорт), яку ти хочеш впровадити. Створи короткий "сценарій" її щоденного виконання (наприклад: "Я встаю о 7:00, п'ю воду, 10 хвилин читаю").
+**РЕЗУЛЬТАТ / ДІЯ:** Запиши свій "сценарій" звички та зроби фото.
+**💡 ФАКТ / ПОВЧАННЯ:** Справжнє лідерство починається з самодисципліни. Лідерство за прикладом — це коли твої чесні дії надихають інших більше, ніж будь-які слова.
+**🎁 ЗИМОВА ГРА:** <a href="https://www.digipuzzle.net/digipuzzle/winter/puzzles/memory_shapes_numbers.htm?language=english&linkback=../../../education/winter/index.htm" target="_blank">Перейти до гри</a>`,
+            23: `### **День 23: Право На Помилку**
+**ЧЕЛЕНДЖ:** Прийми свою недосконалість. Напиши на великому папері фразу: «Я маю право на помилку».
+**РЕЗУЛЬТАТ / ДІЯ:** Зніми коротке відео, де ти тримаєш цей плакат і посміхаєшся.
+**💡 ФАКТ / ПОВЧАННЯ:** Ідеальних людей не існує. Чесність полягає в тому, щоб прийняти свою недосконалість і не боятися помилок.
+**🎁 ЗИМОВА ГРА:** <a href="https://santatracker.google.com/intl/uk/seasonofgiving.html" target="_blank">Перейти до гри</a>`,
+            24: `### **День 24: Успіх та Подяка**
+**ЧЕЛЕНДЖ:** Визнач свій найбільший успіх за останній місяць (навчання, спорт, творчість) і чесно проаналізуй, як він стався.
+**РЕЗУЛЬТАТ / ДІЯ:** Склади список з 5 людей, ресурсів або інструментів, які тобі допомогли досягти цього успіху.
+**💡 ФАКТ / ПОВЧАННЯ:** Чесне визнання допомоги інших — це високий рівень доброчесності та зрілості. Жоден великий успіх не буває самотнім.
+**🎁 ЗИМОВА ГРА:** <a href="https://www.digipuzzle.net/digipuzzle/winter/puzzles/lines.htm?language=english&linkback=../../../education/winter/index.htm" target="_blank">Перейти до гри</a>`,
+            25: `### **День 25: Різдвяна Обіцянка Чесності**
+**ЧЕЛЕНДЖ:** Напиши, яку одну чесну звичку ти хочеш сформувати у наступному році (наприклад, не відкладати справи, завжди говорити правду).
+**РЕЗУЛЬТАТ / ДІЯ:** Зроби фото обіцянки, написаної від руки, і поклади її у надійне місце.
+**💡 ФАКТ / ПОВЧАННЯ:** Чесність — це вибір, який ми робимо щодня, а не лише час від часу. Новий рік — ідеальний час для нового старту.
+**🎁 ЗИМОВА ГРА:** <a href="https://www.digipuzzle.net/digipuzzle/winter/puzzles/countit.htm?language=english&linkback=../../../education/winter/index.htm" target="_blank">Перейти до гри</a>`
+        };
+
+        // =====================================================================
+        // 3. ФУНКЦІЇ ІНТЕРФЕЙСУ ТА FIREBASE (Технічна частина)
+        // =====================================================================
+
+        function showLoading(isLoading) {
+            document.getElementById('loading-container').classList.toggle('hidden', !isLoading);
+            document.getElementById('app-container').classList.toggle('hidden', isLoading);
+        }
+
+        function showError(message) {
+            const errorBox = document.getElementById('error-box');
+            document.getElementById('error-message').textContent = message;
+            errorBox.classList.remove('hidden');
+            setTimeout(() => errorBox.classList.add('hidden'), 5000);
+            console.error(message);
+        }
+
+        async function initializeFirebase() {
+            try {
+                showLoading(true);
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                // Аутентифікація
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        document.getElementById('user-info').textContent = `ID для збереження: ${userId}`;
+                        loadOpenedDoors(); 
+                    } else {
+                        showError('Помилка автентифікації. Прогрес не буде збережено.');
+                        userId = crypto.randomUUID(); 
+                        renderCalendar(); 
+                        showLoading(false);
+                    }
+                });
+            } catch (error) {
+                showError(`Критична помилка ініціалізації Firebase: ${error.message}`);
+                showLoading(false);
+            }
+        }
+
+        async function loadOpenedDoors() {
+            if (!userId || !db) return;
+
+            try {
+                const docRef = getCalendarDocRef(userId);
+                const docSnap = await getDoc(docRef);
+
+                if (docSnap.exists()) {
+                    openedDoors = docSnap.data() || {};
+                } else {
+                    openedDoors = {};
+                }
+            } catch (error) {
+                showError(`Помилка завантаження даних: ${error.message}`);
+                openedDoors = {};
+            } finally {
+                renderCalendar();
+                showLoading(false);
+            }
+        }
+
+        async function saveOpenedDoor(dayNumber) {
+            if (!userId || !db) {
+                showError('Користувач не автентифікований. Збереження неможливе.');
+                return;
+            }
+
+            openedDoors[String(dayNumber)] = true;
+
+            try {
+                const docRef = getCalendarDocRef(userId);
+                await setDoc(docRef, { [String(dayNumber)]: true }, { merge: true });
+            } catch (error) {
+                showError(`Помилка збереження прогресу для дня ${dayNumber}: ${error.message}`);
+            }
+        }
+
+        // =====================================================================
+        // 4. ЛОГІКА ДВЕРЕЙ
+        // =====================================================================
+
+        function isDoorReadyToOpen(dayNumber) {
+            if (FORCED_OPEN) {
+                return true; 
+            }
+            
+            const today = new Date();
+            // 11 - це грудень (місяці в JS від 0 до 11)
+            // Дозволяємо відкривати двері, якщо місяць - грудень (11) І номер дня менше або дорівнює сьогоднішній даті.
+            return today.getMonth() === 11 && dayNumber <= today.getDate();
+        }
+
+        function showModal(dayNumber) {
+            const modal = document.getElementById('message-modal');
+            const contentDiv = document.getElementById('modal-content');
+            
+            // Заголовок беремо з першого рядка завдання, який є тегом <h3>
+            const content = messages[dayNumber] || "Упс, тут поки порожньо! Придумай своє етичне завдання.";
+            const [titleHtml, ...restContent] = content.split('\n').filter(line => line.trim() !== '');
+
+            // Очищення та встановлення заголовка
+            document.getElementById('modal-title').innerHTML = titleHtml.replace(/###\s*/, '');
+            
+            // Встановлення основного контенту (підтримка Markdown та HTML для посилань)
+            let mainContent = restContent.join('\n').trim();
+            mainContent = mainContent
+                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>') // Bold
+                .replace(/\n/g, '<br>') // Newlines
+                .replace(/<br><br>/g, '<br><br>'); // Double Newline
+            
+            contentDiv.innerHTML = mainContent;
+            
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function showModalLocked(dayNumber) {
+            const modal = document.getElementById('message-modal');
+            const today = new Date();
+            let title;
+            let content;
+
+            if (today.getMonth() !== 11) {
+                 title = "Почекай грудня!";
+                 content = "Адвент-календар Доброчесності починає роботу з 1 грудня. Приготуйся!";
+            } else if (dayNumber > today.getDate()) {
+                 title = "Ще не час!";
+                 content = `Ці двері відкриються ${dayNumber} грудня. Наберися терпіння!`;
+            } else {
+                 title = "Помилка дати";
+                 content = "Неможливо відкрити двері. Перевірте налаштування календаря.";
+            }
+
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-content').innerHTML = `<p class="text-lg">${content}</p>`;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function openDoor(dayNumber, doorElement) {
+            if (openedDoors[String(dayNumber)]) {
+                showModal(dayNumber);
+                return;
+            }
+
+            if (!isDoorReadyToOpen(dayNumber)) {
+                showModalLocked(dayNumber);
+                return;
+            }
+
+            doorElement.classList.add('door-opened');
+            doorElement.classList.remove('door-ready');
+            saveOpenedDoor(dayNumber);
+            showModal(dayNumber); 
+        }
+
+        function renderCalendar() {
+            const grid = document.getElementById('calendar-grid');
+            grid.innerHTML = '';
+
+            for (let i = 1; i <= 25; i++) {
+                const dayNumber = i;
+                const isOpened = openedDoors[String(dayNumber)];
+                const isReady = isDoorReadyToOpen(dayNumber); 
+
+                const door = document.createElement('div');
+                door.classList.add('calendar-door', 'rounded-xl', 'p-1', 'select-none');
+
+                if (isOpened) { 
+                    door.classList.add('door-opened');
+                } else if (isReady) {
+                    door.classList.add('door-ready');
+                } else {
+                    door.classList.add('door-locked');
+                }
+
+                // Внутрішня структура дверей з двома сторонами
+                const messageContent = messages[dayNumber] || "Урок Доброчесності!";
+                const titleMatch = messageContent.match(/###\s*(.*)/);
+                const previewTitle = titleMatch ? titleMatch[1] : 'Завдання';
+
+                door.innerHTML = `
+                    <div class="door-front text-3xl sm:text-5xl font-extrabold shadow-inner">
+                        <span class="${(isReady || isOpened) ? 'text-yellow-400' : 'text-white'}">${dayNumber}</span>
+                    </div>
+                    <div class="door-back text-sm sm:text-base font-medium">
+                        <span class="text-white p-2 block truncate">${previewTitle}</span>
+                    </div>
+                `;
+
+                door.addEventListener('click', () => {
+                    openDoor(dayNumber, door);
+                });
+
+                grid.appendChild(door);
+            }
+        }
+
+        // Запуск програми
+        initializeFirebase();
+
+    </script>
+</body>
+</html>
